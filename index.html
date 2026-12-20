@@ -1,0 +1,402 @@
+<!DOCTYPE html>
+<html lang="en-GB"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Shoot Weather</title>
+<style>
+:root{--bg:#f4f6f3;--card:#fff;--ink:#1d2a22;--mute:#667568;--line:#dfe5df;--green:#2e9e5b;--amber:#e8a317;--red:#d64545;--gbg:#e6f5ec;--abg:#fdf3dc;--rbg:#fbe7e7}
+:root{color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#121714;--card:#1b231e;--ink:#e8efe9;--mute:#93a397;--line:#2c382f;--gbg:#17301f;--abg:#35290e;--rbg:#3a1a1a}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#121714;--card:#1b231e;--ink:#e8efe9;--mute:#93a397;--line:#2c382f;--gbg:#17301f;--abg:#35290e;--rbg:#3a1a1a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.4 system-ui,-apple-system,Segoe UI,sans-serif}
+/* Decorative background: clay pigeons, cartridges and a shotgun, drawn as an inline SVG tile */
+body::before{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.2;background-size:300px 300px;background-image:url("data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300' viewBox='0 0 300 300'><g transform='translate(60 62) rotate(-12)'><ellipse rx='32' ry='12' fill='%23e8742a'/><ellipse cy='-3' rx='24' ry='7.5' fill='%23f39a55'/><ellipse cy='-4' rx='10' ry='3.2' fill='%23c85a17'/></g><g transform='translate(225 78) rotate(35)'><rect x='-9' y='-36' width='18' height='50' rx='3' fill='%23c0392b'/><path d='M-9 -31h18M-9 -26h18' stroke='%238e2a20' stroke-width='2'/><rect x='-10' y='12' width='20' height='16' fill='%23d4a537'/><rect x='-12' y='26' width='24' height='4' rx='1' fill='%23a87a22'/></g><g transform='translate(135 165) rotate(-58) scale(.75)'><rect x='-9' y='-36' width='18' height='50' rx='3' fill='%23c0392b'/><rect x='-10' y='12' width='20' height='16' fill='%23d4a537'/><rect x='-12' y='26' width='24' height='4' rx='1' fill='%23a87a22'/></g><g transform='translate(22 250) rotate(-16)'><rect x='0' y='-4' width='125' height='6' rx='2' fill='%23555'/><rect x='72' y='1' width='42' height='7' rx='3' fill='%238b5a2b'/><rect x='124' y='-6' width='28' height='13' rx='2' fill='%23777'/><path d='M132 7q7 11 15 0' stroke='%23555' stroke-width='2.5' fill='none'/><path d='M151 -5L218 5L221 23L151 9Z' fill='%238b5a2b'/></g><g transform='translate(252 150)'><path d='M0 0L26 -6A30 11 0 0 1 22 9Z' fill='%23e8742a'/><path d='M-6 4L-30 14A30 11 0 0 1 -26 -2Z' fill='%23e8742a' transform='rotate(25)'/><path d='M4 14L12 30L-2 26Z' fill='%23f39a55'/></g></svg>")}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) body::before{opacity:.24}}
+:root[data-theme=dark] body::before{opacity:.24}
+button.btn{font:inherit;cursor:pointer}
+button.decbtn{font:inherit;font-size:.78rem;font-weight:700;cursor:pointer;color:#fff;padding:4px 12px;border-radius:999px;border:1px solid rgba(0,0,0,.35);background:linear-gradient(#7d8883,#58625d);box-shadow:0 3px 0 rgba(0,0,0,.35),0 4px 8px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.35);text-shadow:0 1px 1px rgba(0,0,0,.4)}
+button.decbtn.on{background:linear-gradient(#3fbf74,#23894f)}
+a.btn,button.btn,a.btn.ghost,button.btn.ghost{color:#fff;font-weight:700;padding:8px 14px;border-radius:999px;border:1px solid rgba(0,0,0,.35);background:linear-gradient(#7d8883,#58625d);box-shadow:0 3px 0 rgba(0,0,0,.35),0 4px 8px rgba(0,0,0,.25),inset 0 1px 0 rgba(255,255,255,.35);text-shadow:0 1px 1px rgba(0,0,0,.4)}
+a.btn:active,button.btn:active,button.decbtn:active{transform:translateY(2px);box-shadow:0 1px 0 rgba(0,0,0,.35),inset 0 1px 3px rgba(0,0,0,.3)}
+.day{background:color-mix(in srgb,var(--card) 82%,transparent)!important}
+a.loc,td.cell{background:color-mix(in srgb,var(--b) 85%,transparent)!important}
+header{max-width:1100px;margin:0 auto;padding:20px 16px 6px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between}
+h1{margin:0;font-size:1.45rem}
+.sub{color:var(--mute);font-size:.9rem;margin-top:2px}
+.btn{background:var(--ink);color:var(--bg);text-decoration:none;padding:10px 16px;border-radius:10px;font-weight:600;font-size:.95rem;white-space:nowrap}
+main{max-width:1100px;margin:0 auto;padding:6px 16px 30px}
+.legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--mute);font-size:.85rem;margin:6px 0 14px}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px;flex:none}
+.green{--c:var(--green);--b:var(--gbg)}.amber{--c:var(--amber);--b:var(--abg)}.red{--c:var(--red);--b:var(--rbg)}
+.dot.green{background:var(--green)}.dot.amber{background:var(--amber)}.dot.red{background:var(--red)}
+.day{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:14px;padding:14px 16px;margin-bottom:14px}
+.dayhead{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px;margin-bottom:10px}
+.dayhead h2{margin:0;font-size:1.15rem}.dayhead h2 span{color:var(--mute);font-weight:400;font-size:.95rem;margin-left:6px}
+.pill{background:var(--b);border:1px solid var(--c);border-radius:99px;padding:2px 12px;font-size:.82rem;font-weight:600}
+.locs{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+a.loc{display:block;color:inherit;text-decoration:none;background:var(--b);border-radius:10px;padding:10px 12px;border-top:3px solid var(--c)}
+a.loc:hover{box-shadow:0 2px 8px rgba(0,0,0,.15)}
+.loc .n{font-weight:700;display:flex;justify-content:space-between;gap:6px}
+.rk{color:var(--mute);font-weight:400;font-size:.8rem}
+.loc .why{font-size:.84rem;color:var(--mute);margin-top:4px}
+.loc .nums{font-size:.88rem;margin-top:6px}
+.loc.best .n::after{content:"★ best";font-size:.75rem;color:var(--c)}
+h2.loc-title{margin:24px 0 8px;font-size:1.15rem}
+.tblwrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:.92rem;font-variant-numeric:tabular-nums}
+th,td{padding:9px 10px;text-align:left;border-bottom:1px solid var(--line)}
+th{font-size:.78rem;text-transform:uppercase;letter-spacing:.04em;color:var(--mute);background:var(--bg)}
+tr:last-child td{border-bottom:0}
+td.cell{background:var(--b);box-shadow:inset 3px 0 0 var(--c)}
+td.dd{font-weight:600;white-space:nowrap}
+.tabs{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 12px}
+.tab{padding:6px 12px;border-radius:99px;border:1px solid var(--line);background:var(--card);color:var(--ink);text-decoration:none;font-size:.88rem}
+.tab.on{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+/* Rota days: everything greyed except the green/amber/red rating dots and the Overall cell */
+.day.rota,.day.rota a.loc.red,.day.rota a.loc.amber,.day.rota a.loc.green{--c:#9a9f9b;--b:rgba(128,128,128,.14)}
+.day.rota h2,.day.rota .st,.day.rota .tags{opacity:.55}
+.day.rota .nm{color:var(--mute)}
+.day.rota .tag{--c:#9a9f9b}
+.day.rota .dayhead{display:flex;align-items:center;justify-content:space-between}
+.day.rota .dayhead h2{flex:0 0 auto;white-space:nowrap}
+.day.rota .dayhead{position:relative}
+.day.rota h2{font-size:15px}.day.rota h2 span{font-size:.8em}
+.day.rota .pill{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);white-space:nowrap;color:var(--red);border-color:var(--red);background:transparent;font-weight:700}
+tr.rota td{opacity:.55}tr.rota td:nth-child(n+3){filter:grayscale(1)}tr.rota td:nth-child(2){opacity:1}
+tr.rota td:first-child{opacity:1}tr.rota td.dd a{color:var(--mute)!important}.rotatxt{color:var(--red);font-weight:700;font-size:1.2em}
+.rotatab{opacity:.8}
+.ri,td.sky{font-size:1.35em;line-height:1;vertical-align:-2px}
+td.sky{text-align:center}
+.rainhelp{margin-top:14px;text-align:left;font-size:12.5px;line-height:1.5}
+.rainhelp ul{margin:6px 0;padding-left:18px}.rainhelp li{margin:3px 0}
+.btn.ghost,button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+header #nav{display:flex;flex-direction:column;align-items:center;gap:10px}
+header .navrow{display:flex;gap:8px}
+.setup{max-width:640px}
+.setup fieldset{background:color-mix(in srgb,var(--card) 88%,transparent);border:1px solid var(--line);border-radius:12px;margin:0 0 14px;padding:10px 16px 6px}
+.setup legend{font-weight:700;padding:0 6px}
+.setup label{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px 10px;padding:8px 0;border-bottom:1px solid var(--line)}
+.setup label:last-child{border-bottom:0}
+.setup .inp{display:inline-flex;align-items:center;gap:6px}
+.setup select{font:inherit;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+.setup input{width:90px;font:inherit;padding:7px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);text-align:right}
+.setup .def{width:100%;color:var(--mute);font-size:.75rem;margin-top:-2px}
+.setup small{color:var(--mute)}
+.actions{display:flex;gap:10px;margin:10px 0}
+.actions button{font:inherit;font-weight:600;padding:10px 18px;border-radius:10px;border:0;cursor:pointer;background:var(--ink);color:var(--bg)}
+.actions button.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.msg{min-height:1.4em;font-size:.9rem;color:var(--mute)}
+#status{padding:30px;text-align:center;color:var(--mute)}
+.err{color:var(--red)}
+.stale{background:var(--abg);border:1px solid var(--amber);border-radius:10px;padding:8px 12px;margin-bottom:12px;font-size:.88rem}
+footer{max-width:1100px;margin:0 auto;padding:0 16px 30px;color:var(--mute);font-size:.8rem}
+.loc .n{align-items:baseline}
+a.loc .rk{display:none}
+/* name, numbers and tags flow left to right on one line, wrapping only when full */
+a.loc{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}
+a.loc .n{display:contents}
+a.loc .tags{display:flex;flex:1 0 100%;flex-wrap:wrap;gap:4px;margin:0}
+a.loc .tags .tag{margin:0;font-size:.68rem;padding:0 7px}
+a.loc .st{margin-right:2px}
+.locs{grid-template-columns:repeat(auto-fit,minmax(270px,1fr))}
+.loc .st{font-weight:400;font-size:.88rem;color:var(--mute);white-space:nowrap}
+.loc .st b{color:var(--ink);font-weight:700}
+.tags{display:flex;flex-wrap:wrap;gap:4px;margin-top:5px}
+.tag{font-size:.72rem;font-weight:600;padding:1px 8px;border-radius:99px;color:var(--ink);background:var(--card);border:1px solid var(--c);--c:var(--green)}
+.tag.amber{--c:var(--amber)}.tag.red{--c:var(--red)}
+@media(max-width:600px){
+  header{padding:12px 10px 4px;gap:8px}
+  h1{font-size:1.15rem}.sub{font-size:.8rem}
+  .btn{padding:8px 12px;font-size:.85rem}
+  main{padding:4px 8px 24px}
+  .legend{gap:10px;font-size:.78rem;margin:4px 0 10px}.lgd{display:none}
+  .day{padding:10px;border-left-width:5px;border-radius:12px;margin-bottom:10px}
+  .dayhead{margin-bottom:6px}.dayhead h2{font-size:1.05rem}.pill{font-size:.72rem;padding:1px 9px}
+  .locs{grid-template-columns:1fr;gap:6px}
+  a.loc{padding:7px 10px}
+  .loc .n{font-size:.95rem}.loc .st{font-size:.8rem}
+  .rk{display:none}.loc.best .n::after{display:none}
+  .tags{margin-top:3px}
+  .tabs{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}.tab{white-space:nowrap;padding:5px 10px;font-size:.82rem}
+  h2.loc-title{margin:16px 0 6px;font-size:1rem}
+  table{font-size:.78rem}th,td{padding:6px 5px}th{font-size:.64rem;letter-spacing:0}
+  td.dd{white-space:nowrap}td small{display:block;opacity:.75;font-size:.85em}
+  .setup input{width:76px}.setup fieldset{padding:8px 10px 4px}
+  footer{padding:0 10px 24px}
+}
+</style></head>
+<body>
+<header><div><h1 id="title"></h1><div class="sub" id="sub"></div><div class="sub" id="upd"></div></div><span id="nav"></span></header>
+<main><div id="stale"></div><div id="status">Loading forecast…</div><div id="out"></div></main>
+<footer id="foot"></footer>
+<script>
+// Rota days (dates only) and the forecast are loaded from rota.json and forecast.json in this repository.
+// forecast.json is refreshed by a GitHub Action; rota.json is updated once a day from the owner's diary.
+let ROTA = { dates: [] };
+// ---------- CONFIG ----------
+const LOCATIONS = [
+  { name: "NWSS",         place: "Garden City, Deeside" },
+  { name: "Mickley Hall", place: "Nantwich" },
+  { name: "Catton",       place: "Frodsham", openText: "Wednesdays, plus Saturdays 1 Nov – 1 Mar",
+    // Open Wednesdays all year, and Saturdays from 1 Nov to 1 Mar inclusive
+    openOn: iso => { const d = parseDate(iso), dow = d.getDay(), m = d.getMonth() + 1;
+      return dow === 3 || (dow === 6 && (m >= 11 || m <= 2 || (m === 3 && d.getDate() === 1))); } },
+  { name: "Hodnet",       place: "Hodnet" },
+  { name: "Worsley",      place: "Worsley", openText: "Wednesdays, Fridays and Saturdays",
+    openOn: iso => [3, 5, 6].includes(parseDate(iso).getDay()) },
+  { name: "Eaton Hall",   place: "Doveridge", openText: "Tuesdays to Sundays", openOn: iso => parseDate(iso).getDay() !== 1 },
+];
+let START_HOUR = 10, END_HOUR = 15;   // time-of-day range (inclusive hours); set from the saved settings
+const SKIP_DAYS = [1], SHOOT_DAYS_AHEAD = 7;
+// Defaults; the Setup view can override these, saved on this device only
+const DEFAULT_LIMITS = {
+  startHour: 10, endHour: 15,      // time of day (24h clock): ratings use every hour from startHour to endHour inclusive
+  tempRed: 5, tempAmber: 7,        // feels-like °C
+  windRed: 20, windAmber: 10,      // steady mph: <=10 good, 10-20 ok, >20 not good
+  gustRed: 30, gustAmber: 25,      // mph
+  wetMm: 0.2, rainRedHours: 4, rainRedMm: 3, rainAmberMm: 0.5, probAmber: 50,
+};
+let LIMITS = { ...DEFAULT_LIMITS };
+function applyLimits(l) { LIMITS = { ...DEFAULT_LIMITS, ...l }; START_HOUR = LIMITS.startHour; END_HOUR = LIMITS.endHour; }
+const rangeText = () => `${hr(START_HOUR)}–${hr(END_HOUR)}`;
+// first and last hour of the day present in the saved forecast
+function dataHours() {
+  const hs = DATA ? DATA.locations[0].hourly.time.map(t => +t.slice(11, 13)) : [10, 15];
+  return [Math.min(...hs), Math.max(...hs)];
+}
+const FIELDS = [
+  ["Feels-like temperature (includes wind chill)", [["tempRed", "Red below", "°C"], ["tempAmber", "Amber below", "°C"]]],
+  ["Steady wind", [["windAmber", "Amber above", "mph"], ["windRed", "Red above", "mph"]]],
+  ["Gusts", [["gustAmber", "Amber from", "mph"], ["gustRed", "Red above", "mph"]]],
+  ["Rain (over the best two hours)", [["wetMm", "An hour counts as wet from", "mm"], ["rainAmberMm", "Amber from total of", "mm"], ["rainRedMm", "Red from total of", "mm"], ["probAmber", "Amber from rain chance of", "%"]]],
+];
+const cleanLimits = d => { const o = {}; Object.keys(DEFAULT_LIMITS).forEach(k => { const v = Number(d && d[k]); if (d && d[k] !== "" && d[k] != null && Number.isFinite(v)) o[k] = v; }); return o; };
+function checkLimits(L) {
+  const e = [];
+  if (!(L.tempRed < L.tempAmber)) e.push("Temperature: red must be lower than amber.");
+  if (!(L.windAmber < L.windRed)) e.push("Steady wind: amber must be lower than red.");
+  if (!(L.gustAmber <= L.gustRed)) e.push("Gusts: amber must not be higher than red.");
+  if (!(L.rainAmberMm <= L.rainRedMm)) e.push("Rain total: amber must not be higher than red.");
+  const [dMin, dMax] = dataHours();
+  if (!(Number.isInteger(L.startHour) && Number.isInteger(L.endHour) && L.startHour >= dMin && L.endHour <= dMax)) e.push(`Time of day must be between ${hr(dMin)} and ${hr(dMax)}.`);
+  else if (!(L.startHour < L.endHour)) e.push("Time of day: 'To' must be later than 'From'.");
+  if (!(L.probAmber >= 0 && L.probAmber <= 100)) e.push("Rain chance must be between 0 and 100%.");
+  if (!(L.wetMm > 0)) e.push("Wet-hour rain must be above 0.");
+  return e;
+}
+// --------------------------------------------------------------
+const DAY_NAMES = ["Sunday","Monday","Tuesday","Wednesday","Thursday","Friday","Saturday"];
+const MONTHS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+const STATUS_TEXT = { green: "Good", amber: "Marginal", red: "Poor" };
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const parseDate = s => { const [y, m, d] = s.split("-").map(Number); return new Date(y, m - 1, d); };
+const dayLabel = s => { const d = parseDate(s); return { dow: DAY_NAMES[d.getDay()], date: `${d.getDate()} ${MONTHS[d.getMonth()]}` }; };
+const hr = h => (h % 12 || 12) + (h < 12 ? "am" : "pm");
+const ukNow = () => { const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/London", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23" }).formatToParts(new Date()).map(x => [x.type, x.value])); return { iso: `${p.year}-${p.month}-${p.day}`, hour: +p.hour }; };
+const lvl = (v, amber, red, gtAmber) => v > red ? "red" : (gtAmber ? v > amber : v >= amber) ? "amber" : "green";
+const coldLvl = v => v < LIMITS.tempRed ? "red" : v < LIMITS.tempAmber ? "amber" : "green";
+
+// Hourly rain intensity (Met Office bands): under 0.1 mm = none, under 0.5 light, 0.5-4 moderate, 4+ heavy
+const rainWord = mm => mm < 0.1 ? "" : mm < 0.5 ? "light" : mm < 4 ? "moderate" : "heavy";
+// Week-ahead rain symbol: sun = dry, cloud = dry but likely showery, drops by total over the time range
+const rainIcon = r => r.rainTotal < 0.1 ? (r.probMax >= LIMITS.probAmber ? "🌦️" : "☀️") : r.rainTotal < LIMITS.rainAmberMm ? "💧" : r.rainTotal < LIMITS.rainRedMm ? "💧💧" : "💧💧💧";
+// Hourly page symbol: by that hour's rain (light / moderate / heavy), cloud if dry but chancy
+const hourIcon = h => h.rain < 0.1 ? (h.prob >= LIMITS.probAmber ? "🌦️" : "☀️") : h.rain < 0.5 ? "💧" : h.rain < 4 ? "💧💧" : "💧💧💧";
+const rainHelp = () => { const L = LIMITS; return `<div class="rainhelp"><b>How rain is rated</b> (best two consecutive hours within ${rangeText()})<ul>
+<li>An hour counts as <b>wet</b> from ${L.wetMm} mm. Hourly rain is light (under 0.5 mm), moderate (0.5–4 mm) or heavy (over 4 mm).</li>
+<li><b>Green:</b> no wet hours, total under ${L.rainAmberMm} mm and rain chance under ${L.probAmber}%.</li>
+<li><b>Amber:</b> any wet hour, or a total of ${L.rainAmberMm} mm or more, or a rain chance of ${L.probAmber}% or more.</li>
+<li><b>Red:</b> a total of ${L.rainRedMm} mm or more in the two hours.</li>
+<li><b>Week-ahead symbols:</b> ☀️ dry · 🌦️ dry but ${L.probAmber}%+ chance · 💧 under ${L.rainAmberMm} mm · 💧💧 ${L.rainAmberMm}–${L.rainRedMm} mm · 💧💧💧 ${L.rainRedMm} mm or more (total over the best two hours).</li>
+<li><b>Hour-by-hour symbols:</b> ☀️ dry · 🌦️ dry but ${L.probAmber}%+ chance · 💧 light (under 0.5 mm) · 💧💧 moderate (0.5–4 mm) · 💧💧💧 heavy (over 4 mm) for that hour.</li>
+<li>The chance shown is the higher of the two hours; hours are not added together.</li>
+<li>Each ground is rated on its <b>best two consecutive hours</b> of the day (marked ★ on the hourly page), since a session is usually about two hours. If there are two hours that are all green, the earliest such pair is used, so there's no waiting for it to get warmer or calmer still.</li></ul>
+<small>Change these on the Setup page.</small></div>`; };
+function analyseHours(hours) {
+  const col = k => hours.map(h => h[k]).filter(v => v != null), sum = a => a.reduce((x, y) => x + y, 0);
+  const temp = col("temp"), feels = col("feels"), wind = col("wind"), gust = col("gust"), rain = col("rain"), prob = col("prob");
+  const r = { hoursCount: hours.length, tmin: Math.min(...temp), tmax: Math.max(...temp), fmin: Math.min(...feels), fmax: Math.max(...feels),
+    windMax: Math.max(...wind), windAvg: sum(wind) / wind.length, gustMax: Math.max(...gust),
+    rainTotal: sum(rain), rainMax: rain.length ? Math.max(...rain) : 0, wetHours: rain.filter(v => v >= LIMITS.wetMm).length, probMax: prob.length ? Math.max(...prob) : 0 };
+  const L = LIMITS, red = [], amber = [];
+  const fl = tf(r.fmin) + "°C feels like";
+  if (r.fmin < L.tempRed) red.push(`Cold: ${fl}`); else if (r.fmin < L.tempAmber) amber.push(`Chilly: ${fl}`);
+  if (r.windMax > L.windRed) red.push(`Windy: ${Math.round(r.windMax)} mph`); else if (r.windMax > L.windAmber) amber.push(`Breezy: ${Math.round(r.windMax)} mph`);
+  if (r.gustMax > L.gustRed) red.push(`Gusts ${Math.round(r.gustMax)} mph`); else if (r.gustMax >= L.gustAmber) amber.push(`Gusts ${Math.round(r.gustMax)} mph`);
+  r.rainLvl = r.rainTotal >= L.rainRedMm ? "red" : (r.wetHours >= 1 || r.rainTotal >= L.rainAmberMm || r.probMax >= L.probAmber) ? "amber" : "green";
+  if (r.rainLvl === "red") red.push(`Rain: ${r.wetHours}/${r.hoursCount}h wet, ${r.rainTotal.toFixed(1)}mm`);
+  else if (r.wetHours >= 1 || r.rainTotal >= L.rainAmberMm) amber.push(`Showers: ${r.wetHours}/${r.hoursCount}h wet, ${r.rainTotal.toFixed(1)}mm`);
+  else if (r.probMax >= L.probAmber) amber.push(`${r.probMax}% rain chance`);
+  r.status = red.length ? "red" : amber.length ? "amber" : "green";
+  r.reasons = red.concat(amber);
+  // short tags for the compact week view
+  const tg = [];
+  if (r.fmin < L.tempRed) tg.push(["Cold", "red"]); else if (r.fmin < L.tempAmber) tg.push(["Chilly", "amber"]);
+  if (r.windMax > L.windRed) tg.push(["Windy", "red"]); else if (r.windMax > L.windAmber) tg.push(["Breezy", "amber"]);
+  if (r.gustMax > L.gustRed) tg.push(["Gusts", "red"]); else if (r.gustMax >= L.gustAmber) tg.push(["Gusts", "amber"]);
+  if (r.rainLvl === "red") tg.push(["Rain", "red"]); else if (r.wetHours >= 1 || r.rainTotal >= L.rainAmberMm) tg.push(["Showers", "amber"]); else if (r.probMax >= L.probAmber) tg.push([r.probMax + "% rain", "amber"]);
+  r.tags = tg;
+  r.score = red.length * 100 + amber.length * 10 + r.wetHours * 3 + r.rainTotal * 2 + Math.max(0, r.windMax - 8) + Math.max(0, r.gustMax - 20) / 2 + Math.max(0, 7 - r.fmin);
+  return r;
+}
+// Each ground is rated on its best two consecutive hours of the day (a typical session)
+function analyseDay(hourly, date) {
+  const hours = [];
+  hourly.time.forEach((t, i) => { const h = +t.slice(11, 13); if (t.slice(0, 10) === date && h >= START_HOUR && h < END_HOUR) hours.push({ hour: h, temp: hourly.temperature_2m[i], feels: hourly.apparent_temperature[i],
+    wind: hourly.wind_speed_10m[i], gust: hourly.wind_gusts_10m[i], rain: hourly.precipitation[i] ?? 0, prob: hourly.precipitation_probability[i] ?? 0 }); });
+  const wins = [];
+  for (let i = 0; i + 1 < hours.length; i++) if (hours[i + 1].hour === hours[i].hour + 1) wins.push(hours.slice(i, i + 2));
+  if (!wins.length) wins.push(hours);
+  let best = null;
+  for (const w of wins) { const a = analyseHours(w); a.win = w; if (a.status === "green") { best = a; break; } if (!best || a.score < best.score) best = a; }
+  best.hours = hours;
+  best.bestLabel = hr(best.win[0].hour) + "–" + hr(best.win[best.win.length - 1].hour + 1);
+  return best;
+}
+
+let DAYS = [], DATA = null;
+function build() {
+  const now = ukNow(), h0 = DATA.locations[0].hourly;
+  const dates = [...new Set(h0.time.map(t => t.slice(0, 10)))]
+    .filter(d => d >= now.iso && !SKIP_DAYS.includes(parseDate(d).getDay()) && !(d === now.iso && now.hour >= END_HOUR))
+    .filter(d => h0.time.filter(t => t.startsWith(d) && +t.slice(11, 13) >= START_HOUR && +t.slice(11, 13) < END_HOUR).length >= END_HOUR - START_HOUR)
+    .slice(0, SHOOT_DAYS_AHEAD);
+  DAYS = dates.map(iso => {
+    const locations = LOCATIONS.map((loc, i) => ({ loc, li: i, closed: !DATA.locations[i] || (loc.openOn ? !loc.openOn(iso) : parseDate(iso).getDay() === 0), ...(DATA.locations[i] ? analyseDay(DATA.locations[i].hourly, iso) : {}) }));
+    const ranked = locations.filter(l => !l.closed).sort((a, b) => a.score - b.score);
+    return { iso, ...dayLabel(iso), locations, ranked, rota: (ROTA.dates || []).includes(iso), status: ranked.length ? ranked[0].status : "green", worst: ranked.length ? ranked[ranked.length - 1].status : "green" };
+  }).filter(d => d.ranked.length);
+}
+
+// Light/dark switch: follows the phone's setting until the user picks one; the choice is remembered on that device
+const isDark = () => { const t = document.documentElement.dataset.theme; return t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches; };
+try { const saved = localStorage.getItem("shootTheme"); if (saved === "light" || saved === "dark") document.documentElement.dataset.theme = saved; } catch (e) {}
+document.addEventListener("click", e => {
+  const b = e.target.closest("#themebtn"); if (!b) return;
+  const next = isDark() ? "light" : "dark";
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem("shootTheme", next); } catch (e) {}
+  b.textContent = next === "dark" ? "☀️" : "🌙";
+});
+const cell = (st, t) => `<td class="cell ${st}">${t}</td>`;
+// Temperatures: whole degrees normally; one decimal place when switched on (switch is on the detail page, remembered on this device)
+let DEC = false; try { DEC = localStorage.getItem("shootDec") === "1"; } catch (e) {}
+const tf = v => DEC ? v.toFixed(1) : String(Math.round(v));
+const decSwitch = () => `<div><button type="button" class="decbtn${DEC ? " on" : ""}" id="decbtn" aria-pressed="${DEC}">Decimal places: ${DEC ? "On" : "Off"}</button></div>`;
+document.addEventListener("click", e => { if (!e.target.closest("#decbtn")) return; DEC = !DEC; try { localStorage.setItem("shootDec", DEC ? "1" : "0"); } catch (x) {} render(true); });
+function setHead(title, sub, navHref, navText) {
+  document.getElementById("title").textContent = title;
+  document.getElementById("sub").textContent = sub;
+  document.getElementById("nav").innerHTML = '<span class="navrow">' + `<a class="btn" href="${navHref}">${navText}</a>` +
+    (location.hash === "#setup" ? "" : ` <a class="btn ghost" href="#setup" aria-label="Setup">⚙</a>`) +
+    ` <button type="button" class="btn ghost" id="themebtn" aria-label="Switch between light and dark">${isDark() ? "☀️" : "🌙"}</button>` + "</span>" + (/^#(detail|hourly)/.test(location.hash) ? decSwitch() : "");
+}
+const legend = () => `<div class="legend"><span><i class="dot green"></i>Good</span><span><i class="dot amber"></i>Marginal<span class="lgd"> (showers, chilly, breezy)</span></span><span><i class="dot red"></i>Poor<span class="lgd"> (feels-like &lt;${LIMITS.tempRed}°C, steady wind &gt;${LIMITS.windRed} mph, gusts &gt;${LIMITS.gustRed} mph, or mostly wet)</span></span></div>`;
+
+// Setup: thresholds are saved in this browser only (they do not follow you to another phone or computer)
+let setupMsg = "";
+const loadSavedLimits = () => { try { return cleanLimits(JSON.parse(localStorage.getItem("shootLimits") || "{}")); } catch (e) { return {}; } };
+function viewSetup() {
+  setHead("⚙ Setup – thresholds", "Set when each measure turns amber or red. Saved on this device only.", "#week", "← Week ahead");
+  const [dMin, dMax] = dataHours();
+  const hourOpts = sel => { let o = ""; for (let h = dMin; h <= dMax; h++) o += `<option value="${h}"${h === sel ? " selected" : ""}>${hr(h)}</option>`; return o; };
+  const timeBox = `<fieldset><legend>Time of day</legend>
+    <label><span>From</span><span class="inp"><select name="startHour">${hourOpts(START_HOUR)}</select></span><small class="def">default ${hr(DEFAULT_LIMITS.startHour)}</small></label>
+    <label><span>To (includes this hour)</span><span class="inp"><select name="endHour">${hourOpts(END_HOUR)}</select></span><small class="def">default ${hr(DEFAULT_LIMITS.endHour)} · forecast covers ${hr(dMin)}–${hr(dMax)}</small></label></fieldset>`;
+  return `<form id="setupForm" class="setup">` + timeBox + FIELDS.map(([title, rows]) => `
+    <fieldset><legend>${esc(title)}</legend>${rows.map(([k, label, unit]) => `
+      <label><span>${esc(label)}</span><span class="inp"><input type="number" inputmode="decimal" step="any" name="${k}" value="${LIMITS[k]}"><small>${unit}</small></span>
+      <small class="def">default ${DEFAULT_LIMITS[k]}</small></label>`).join("")}</fieldset>`).join("") +
+    `<div class="actions"><button type="submit">Save</button><button type="button" id="resetBtn" class="ghost">Reset to defaults</button></div>
+     <p id="setupMsg" class="msg">${esc(setupMsg)}</p></form>`;
+}
+function wireSetup() {
+  const f = document.getElementById("setupForm"); if (!f) return;
+  const msg = t => { setupMsg = t; document.getElementById("setupMsg").textContent = t; };
+  const save = vals => {
+    const errs = checkLimits({ ...DEFAULT_LIMITS, ...vals });
+    if (errs.length) { msg(errs.join(" ")); return; }
+    try { localStorage.setItem("shootLimits", JSON.stringify(vals)); } catch (e) { msg("Applied for now, but this browser would not save it."); applyLimits(vals); build(); return; }
+    applyLimits(vals); build(); msg("Saved on this device ✓");
+  };
+  f.addEventListener("submit", e => { e.preventDefault(); save(cleanLimits(Object.fromEntries(new FormData(f)))); });
+  document.getElementById("resetBtn").addEventListener("click", () => {
+    Object.keys(DEFAULT_LIMITS).forEach(k => { if (f.elements[k]) f.elements[k].value = DEFAULT_LIMITS[k]; });
+    try { localStorage.removeItem("shootLimits"); } catch (e) {}
+    applyLimits({}); build(); msg("Reset to defaults ✓");
+  });
+}
+
+function viewWeek() {
+  setHead("🎯 Shoot weather – week ahead", `Tue–Sun · best 2 hours within ${rangeText()} · best first · tap a ground for hourly`, "#detail", "Detailed forecast →");
+  return legend() +DAYS.map(d => `
+    <section class="day ${d.status}${d.rota ? " rota" : ""}">
+      <div class="dayhead"><h2>${d.dow}<span>${d.date}</span></h2>
+        ${d.rota ? `<span class="pill">Rota</span>` : `<span class="pill">${STATUS_TEXT[d.status]} at best${d.worst !== d.status ? " · worst: " + STATUS_TEXT[d.worst] : ""}</span>`}</div>
+      <div class="locs">${d.ranked.map((l, i) => `
+        <a class="loc ${l.status} ${i === 0 && l.status !== "red" ? "best" : ""}" href="#hourly-${l.li}-${d.iso}">
+          <div class="n"><span class="nm"><i class="dot ${l.status}"></i>${esc(l.loc.name)} <span class="rk">${esc(l.loc.place)}</span></span>
+            <span class="st"><b>${Math.round(l.tmin)}°</b> feels <b>${tf(l.fmin)}°</b> · <b>${Math.round(l.windMax)}/${Math.round(l.gustMax)}</b> mph · <span class="ri" title="${l.rainTotal.toFixed(1)} mm in total">${rainIcon(l)}</span></span></div>
+          <div class="tags">${l.tags.length ? l.tags.map(([t, s]) => `<span class="tag ${s}">${esc(t)}</span>`).join("") : '<span class="tag green">No concerns</span>'}<span style="margin-left:auto;font-size:.8em;opacity:.7;white-space:nowrap">${l.bestLabel}</span></div>
+        </a>`).join("")}</div>
+    </section>`).join("");
+}
+
+function viewDetail() {
+  setHead("Detailed forecast by ground", `Each ground's best two hours (within ${rangeText()}) on each shoot day`, "#week", "← Week ahead");
+  const L = LIMITS;
+  return legend() +LOCATIONS.map((loc, li) => `
+    <h2 class="loc-title">${esc(loc.name)} <span class="rk">· ${esc(loc.place)}${loc.openText ? " · open " + esc(loc.openText) : ""}</span></h2>
+    <div class="tblwrap"><table><thead><tr><th>Day</th><th>Overall</th><th>Temp °C<br>(feels)</th><th>Wind mph<br>avg/max</th><th>Gust<br>mph</th><th>Rain</th><th>Sky</th></tr></thead><tbody>
+    ${DAYS.filter(d => !d.locations[li].closed).map(d => { const r = d.locations[li];
+      return `<tr class="${d.rota ? "rota" : ""}"><td class="dd"><a href="#hourly-${li}-${d.iso}" style="color:inherit">${d.dow.slice(0, 3)}<br><small>${d.date}${d.rota ? ' · <span class="rotatxt">Rota</span>' : ""}<br>${r.bestLabel}</small></a></td>
+        ${cell(r.status, STATUS_TEXT[r.status])}
+        ${cell(coldLvl(r.fmin), tf(r.tmin) + "–" + tf(r.tmax) + "°<br><small>feels " + tf(r.fmin) + "–" + tf(r.fmax) + "°</small>")}
+        ${cell(lvl(r.windMax, L.windAmber, L.windRed, true), Math.round(r.windAvg) + " / " + Math.round(r.windMax))}
+        ${cell(lvl(r.gustMax, L.gustAmber, L.gustRed), Math.round(r.gustMax))}
+        ${cell(r.rainLvl, r.rainTotal.toFixed(1) + " mm<br><small>" + r.wetHours + "/" + r.hoursCount + "h wet · " + r.probMax + "%" + (rainWord(r.rainMax) ? "<br>peak: " + rainWord(r.rainMax) : "") + "</small>")}<td class="sky">${rainIcon(r)}</td></tr>`; }).join("")}
+    </tbody></table></div>`).join("");
+}
+
+function viewHourly(li, iso) {
+  const openDays = DAYS.filter(d => !d.locations[li].closed);
+  if (!openDays.length) return `<p>${esc(LOCATIONS[li].name)} has no open days in the coming week (open ${esc(LOCATIONS[li].openText || "")}).</p>`;
+  const day = openDays.find(d => d.iso === iso) || openDays[0], r = day.locations[li], loc = LOCATIONS[li], L = LIMITS;
+  setHead(`${loc.name} – ${day.dow} ${day.date}`, `${loc.place} · ${day.rota ? "Rota day – can't shoot · " : ""}overall (best 2 h ${r.bestLabel} ★): ${STATUS_TEXT[r.status]}${r.reasons.length ? " · " + r.reasons.join(" · ") : ""}`, "#week", "← Week ahead");
+  const locTabs = LOCATIONS.map((x, i) => day.locations[i].closed ? "" : `<a class="tab ${i === li ? "on" : ""}" href="#hourly-${i}-${day.iso}"><i class="dot ${day.locations[i].status}"></i>${esc(x.name)}</a>`).join("");
+  const dayTabs = openDays.map(d => `<a class="tab ${d.iso === day.iso ? "on" : ""}${d.rota ? " rotatab" : ""}" href="#hourly-${li}-${d.iso}"><i class="dot ${d.locations[li].status}"></i>${d.dow.slice(0, 3)} ${d.date}</a>`).join("");
+  return `<div class="tabs">${locTabs}</div><div class="tabs">${dayTabs}</div>
+    <div class="tblwrap"><table><thead><tr><th>Time</th><th>Temp<br>°C</th><th>Feels<br>°C</th><th>Wind<br>mph</th><th>Gusts<br>mph</th><th>Rain<br>mm</th><th>Chance<br>%</th><th>Sky</th></tr></thead><tbody>` +
+    r.hours.map(h => { const rS = h.rain >= 1 ? "red" : (h.rain >= L.wetMm || h.prob >= L.probAmber) ? "amber" : "green";
+      return `<tr><td class="dd"${r.win.some(w => w.hour === h.hour) ? ' style="background:rgba(70,140,255,.38);font-weight:800"' : ""}>${hr(h.hour)}${r.win.some(w => w.hour === h.hour) ? " ★" : ""}</td>${cell(coldLvl(h.feels), tf(h.temp) + "°")}${cell(coldLvl(h.feels), tf(h.feels) + "°")}${cell(lvl(h.wind, L.windAmber, L.windRed, true), Math.round(h.wind))}${cell(lvl(h.gust, L.gustAmber, L.gustRed), Math.round(h.gust))}${cell(rS, h.rain.toFixed(1) + (rainWord(h.rain) ? "<br><small>" + rainWord(h.rain) + "</small>" : ""))}${cell(rS, h.prob + "%")}<td class="sky">${hourIcon(h)}</td></tr>`; }).join("") +
+    `</tbody></table></div>`;
+}
+
+let FOOT_TXT = null;
+function render(keepScroll) {
+  if (FOOT_TXT) { const f = document.getElementById("foot"); f.textContent = FOOT_TXT(); f.insertAdjacentHTML("beforeend", rainHelp()); }
+  const h = location.hash.slice(1), m = h.match(/^hourly-(\d)-(\d{4}-\d{2}-\d{2})$/);
+  const out = document.getElementById("out");
+  if (!DATA) return;
+  if (h === "setup") { out.innerHTML = viewSetup(); wireSetup(); if (keepScroll !== true) window.scrollTo(0, 0); return; }
+  if (!DAYS.length) { out.innerHTML = '<p class="err">No shoot days left in the saved forecast. It will appear after the next refresh.</p>'; return; }
+  out.innerHTML = m && +m[1] < LOCATIONS.length ? viewHourly(+m[1], m[2]) : h === "detail" ? viewDetail() : viewWeek();
+  if (keepScroll !== true) window.scrollTo(0, 0);
+}
+
+const getJson = (name, optional) => fetch(name + "?v=" + Date.now(), { cache: "no-store" })
+  .then(r => { if (!r.ok) throw new Error(name + " not found (" + r.status + ")"); return r.json(); })
+  .catch(e => { if (optional) return null; throw e; });
+Promise.all([getJson("forecast.json"), getJson("rota.json", true)]).then(([d, rota]) => {
+  if (rota && Array.isArray(rota.dates)) ROTA = rota;
+  applyLimits(loadSavedLimits());
+  DATA = d; build();
+  document.getElementById("status").remove();
+  const upd = new Date(d.updated), ageH = (Date.now() - upd) / 36e5;
+  const updTxt = upd.toLocaleString("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  document.getElementById("upd").textContent = "Weather updated " + updTxt + (ageH >= 1 ? " (" + (m => Math.floor(m / 60) + " h " + (m % 60) + " min")(Math.round(ageH * 60)) + " ago)" : "");
+  if (ageH > 20) document.getElementById("stale").innerHTML = `<div class="stale">⚠ This forecast was last updated ${esc(updTxt)} and may be out of date.</div>`;
+  FOOT_TXT = () => `Forecast from Open-Meteo, updated ${updTxt}. Ratings use each ground's best two consecutive hours within ${rangeText()}; wind at 10m; feels-like includes wind chill.${ROTA.updated ? ` Rota days (greyed out) from the diary, checked ${new Date(ROTA.updated).toLocaleString("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.` : ""}`;
+  render();
+  window.addEventListener("hashchange", () => render());
+}).catch(e => { document.getElementById("status").innerHTML = '<span class="err">Could not load forecast: ' + esc(e.message) + '</span>'; });
+</script></body></html>
