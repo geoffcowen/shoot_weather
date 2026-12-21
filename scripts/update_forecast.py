@@ -5,10 +5,12 @@ Usage:
   update_forecast.py --force                 always fetch
   update_forecast.py --uk-hours 7,18         only fetch if the current UK hour is one of these
   update_forecast.py --if-stale 13           only fetch if forecast.json is older than 13 hours (retry run)
+  update_forecast.py --due 7,18              only fetch if forecast.json is older than the latest of these UK
+                                             times that has passed (copes with GitHub starting runs late)
 Exit code 1 if a fetch was needed but failed (the old forecast.json is kept untouched).
 """
 import argparse, json, sys, time, urllib.request, urllib.error
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 URL = ("https://api.open-meteo.com/v1/forecast?latitude=53.205,53.067,53.295,52.855,53.500,52.905"
@@ -22,6 +24,7 @@ ap = argparse.ArgumentParser()
 ap.add_argument("--force", action="store_true")
 ap.add_argument("--uk-hours")
 ap.add_argument("--if-stale", type=float)
+ap.add_argument("--due")
 a = ap.parse_args()
 
 now = datetime.now(timezone.utc)
@@ -37,6 +40,18 @@ if not a.force:
             if age < a.if_stale:
                 print(f"Forecast is only {age:.1f} h old; nothing to do."); sys.exit(0)
         except Exception:
+            pass  # missing or unreadable: fetch
+    if a.due:
+        uk = ZoneInfo("Europe/London")
+        local = now.astimezone(uk)
+        hrs = sorted({int(x) for x in a.due.split(",")})
+        slots = [local.replace(hour=h, minute=0, second=0, microsecond=0) - timedelta(days=d) for d in (0, 1) for h in hrs]
+        last_slot = max(t for t in slots if t <= local)
+        try:
+            old = datetime.fromisoformat(json.load(open(OUT))["updated"].replace("Z", "+00:00"))
+            if old >= last_slot:
+                print(f"Forecast already updated since {last_slot:%a %H:%M} UK; nothing to do."); sys.exit(0)
+        except (OSError, ValueError, KeyError):
             pass  # missing or unreadable: fetch
 
 def fetch():
