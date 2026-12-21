@@ -147,7 +147,7 @@ const LOCATIONS = [
 ];
 let START_HOUR = 10, END_HOUR = 15;   // time-of-day range (inclusive hours); set from the saved settings
 const SKIP_DAYS = [1], SHOOT_DAYS_AHEAD = 7;
-// Defaults; the Setup view can override these, saved on this device only
+// Built-in defaults. settings.json (shared, for everyone) overrides these, and the Setup view can override that on one device
 const DEFAULT_LIMITS = {
   startHour: 10, endHour: 15,      // time of day (24h clock): ratings use every hour from startHour to endHour inclusive
   tempRed: 5, tempAmber: 7,        // feels-like °C
@@ -155,8 +155,8 @@ const DEFAULT_LIMITS = {
   gustRed: 30, gustAmber: 25,      // mph
   wetMm: 0.2, rainRedHours: 4, rainRedMm: 3, rainAmberMm: 0.5, probAmber: 50,
 };
-let LIMITS = { ...DEFAULT_LIMITS };
-function applyLimits(l) { LIMITS = { ...DEFAULT_LIMITS, ...l }; START_HOUR = LIMITS.startHour; END_HOUR = LIMITS.endHour; }
+let LIMITS = { ...DEFAULT_LIMITS }, BASE_LIMITS = { ...DEFAULT_LIMITS };   // BASE_LIMITS = built-in defaults + settings.json
+function applyLimits(l) { LIMITS = { ...BASE_LIMITS, ...l }; START_HOUR = LIMITS.startHour; END_HOUR = LIMITS.endHour; }
 const rangeText = () => `${hr(START_HOUR)}–${hr(END_HOUR)}`;
 // first and last hour of the day present in the saved forecast
 function dataHours() {
@@ -292,37 +292,38 @@ function setHead(title, sub, navHref, navText) {
 }
 const legend = () => `<div class="legend"><span><i class="dot green"></i>Good</span><span><i class="dot amber"></i>Marginal<span class="lgd"> (showers, chilly, breezy)</span></span><span><i class="dot red"></i>Poor<span class="lgd"> (feels-like &lt;${LIMITS.tempRed}°C, steady wind &gt;${LIMITS.windRed} mph, gusts &gt;${LIMITS.gustRed} mph, or mostly wet)</span></span></div>`;
 
-// Setup: thresholds are saved in this browser only (they do not follow you to another phone or computer)
+// Setup: the standard thresholds come from settings.json in the repository (same for everyone).
+// Changes made here are saved in this browser only (they do not follow you to another phone or computer).
 let setupMsg = "";
 const loadSavedLimits = () => { try { return cleanLimits(JSON.parse(localStorage.getItem("shootLimits") || "{}")); } catch (e) { return {}; } };
 function viewSetup() {
-  setHead("⚙ Setup – thresholds", "Set when each measure turns amber or red. Saved on this device only.", "#week", "← Week ahead");
+  setHead("⚙ Setup – thresholds", "Set when each measure turns amber or red. Changes are saved on this device only; the standard values come from settings.json.", "#week", "← Week ahead");
   const [dMin, dMax] = dataHours();
   const hourOpts = sel => { let o = ""; for (let h = dMin; h <= dMax; h++) o += `<option value="${h}"${h === sel ? " selected" : ""}>${hr(h)}</option>`; return o; };
   const timeBox = `<fieldset><legend>Time of day</legend>
-    <label><span>From</span><span class="inp"><select name="startHour">${hourOpts(START_HOUR)}</select></span><small class="def">default ${hr(DEFAULT_LIMITS.startHour)}</small></label>
-    <label><span>To (includes this hour)</span><span class="inp"><select name="endHour">${hourOpts(END_HOUR)}</select></span><small class="def">default ${hr(DEFAULT_LIMITS.endHour)} · forecast covers ${hr(dMin)}–${hr(dMax)}</small></label></fieldset>`;
+    <label><span>From</span><span class="inp"><select name="startHour">${hourOpts(START_HOUR)}</select></span><small class="def">standard ${hr(BASE_LIMITS.startHour)}</small></label>
+    <label><span>To (includes this hour)</span><span class="inp"><select name="endHour">${hourOpts(END_HOUR)}</select></span><small class="def">standard ${hr(BASE_LIMITS.endHour)} · forecast covers ${hr(dMin)}–${hr(dMax)}</small></label></fieldset>`;
   return `<form id="setupForm" class="setup">` + timeBox + FIELDS.map(([title, rows]) => `
     <fieldset><legend>${esc(title)}</legend>${rows.map(([k, label, unit]) => `
       <label><span>${esc(label)}</span><span class="inp"><input type="number" inputmode="decimal" step="any" name="${k}" value="${LIMITS[k]}"><small>${unit}</small></span>
-      <small class="def">default ${DEFAULT_LIMITS[k]}</small></label>`).join("")}</fieldset>`).join("") +
-    `<div class="actions"><button type="submit">Save</button><button type="button" id="resetBtn" class="ghost">Reset to defaults</button></div>
+      <small class="def">standard ${BASE_LIMITS[k]}</small></label>`).join("")}</fieldset>`).join("") +
+    `<div class="actions"><button type="submit">Save</button><button type="button" id="resetBtn" class="ghost">Reset to standard</button></div>
      <p id="setupMsg" class="msg">${esc(setupMsg)}</p></form>`;
 }
 function wireSetup() {
   const f = document.getElementById("setupForm"); if (!f) return;
   const msg = t => { setupMsg = t; document.getElementById("setupMsg").textContent = t; };
   const save = vals => {
-    const errs = checkLimits({ ...DEFAULT_LIMITS, ...vals });
+    const errs = checkLimits({ ...BASE_LIMITS, ...vals });
     if (errs.length) { msg(errs.join(" ")); return; }
     try { localStorage.setItem("shootLimits", JSON.stringify(vals)); } catch (e) { msg("Applied for now, but this browser would not save it."); applyLimits(vals); build(); return; }
     applyLimits(vals); build(); msg("Saved on this device ✓");
   };
   f.addEventListener("submit", e => { e.preventDefault(); save(cleanLimits(Object.fromEntries(new FormData(f)))); });
   document.getElementById("resetBtn").addEventListener("click", () => {
-    Object.keys(DEFAULT_LIMITS).forEach(k => { if (f.elements[k]) f.elements[k].value = DEFAULT_LIMITS[k]; });
+    Object.keys(DEFAULT_LIMITS).forEach(k => { if (f.elements[k]) f.elements[k].value = BASE_LIMITS[k]; });
     try { localStorage.removeItem("shootLimits"); } catch (e) {}
-    applyLimits({}); build(); msg("Reset to defaults ✓");
+    applyLimits({}); build(); msg("Reset to the standard settings ✓");
   });
 }
 
@@ -386,8 +387,9 @@ function render(keepScroll) {
 const getJson = (name, optional) => fetch(name + "?v=" + Date.now(), { cache: "no-store" })
   .then(r => { if (!r.ok) throw new Error(name + " not found (" + r.status + ")"); return r.json(); })
   .catch(e => { if (optional) return null; throw e; });
-Promise.all([getJson("forecast.json"), getJson("rota.json", true)]).then(([d, rota]) => {
+Promise.all([getJson("forecast.json"), getJson("rota.json", true), getJson("settings.json", true)]).then(([d, rota, shared]) => {
   if (rota && Array.isArray(rota.dates)) ROTA = rota;
+  if (shared) BASE_LIMITS = { ...DEFAULT_LIMITS, ...cleanLimits(shared) };
   applyLimits(loadSavedLimits());
   DATA = d; build();
   document.getElementById("status").remove();
