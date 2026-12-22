@@ -13,10 +13,14 @@ import argparse, json, sys, time, urllib.request, urllib.error
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
+# Ask for GMT and work out UK time here. Asked for UK time, Open-Meteo uses today's clock for the whole week, so in the
+# week before the clocks change the days after the change come back an hour out. Eight GMT days always cover seven UK days.
+UK = ZoneInfo("Europe/London")
+DAYS = 7
 URL = ("https://api.open-meteo.com/v1/forecast?latitude=53.205,53.067,53.295,52.855,53.500,52.905"
        "&longitude=-3.015,-2.520,-2.725,-2.580,-2.385,-1.805"
        "&hourly=temperature_2m,apparent_temperature,precipitation,precipitation_probability,wind_speed_10m,wind_gusts_10m"
-       "&wind_speed_unit=mph&timezone=Europe%2FLondon&forecast_days=7")
+       "&wind_speed_unit=mph&timezone=GMT&forecast_days=8")
 KEYS = ["temperature_2m", "apparent_temperature", "precipitation", "precipitation_probability", "wind_speed_10m", "wind_gusts_10m"]
 OUT = "forecast.json"
 
@@ -31,7 +35,7 @@ now = datetime.now(timezone.utc)
 if not a.force:
     if a.uk_hours:
         hrs = {int(x) for x in a.uk_hours.split(",")}
-        if now.astimezone(ZoneInfo("Europe/London")).hour not in hrs:
+        if now.astimezone(UK).hour not in hrs:
             print("Not a scheduled UK hour; nothing to do."); sys.exit(0)
     if a.if_stale is not None:
         try:
@@ -42,8 +46,7 @@ if not a.force:
         except Exception:
             pass  # missing or unreadable: fetch
     if a.due:
-        uk = ZoneInfo("Europe/London")
-        local = now.astimezone(uk)
+        local = now.astimezone(UK)
         hrs = sorted({int(x) for x in a.due.split(",")})
         slots = [local.replace(hour=h, minute=0, second=0, microsecond=0) - timedelta(days=d) for d in (0, 1) for h in hrs]
         last_slot = max(t for t in slots if t <= local)
@@ -75,11 +78,14 @@ def fetch():
 
 data = fetch()
 r1 = lambda v: None if v is None else round(v, 1)
+first = now.astimezone(UK).date()
+last = first + timedelta(days=DAYS - 1)
 locs = []
 for loc in data:
     h = loc["hourly"]
-    idx = [i for i, t in enumerate(h["time"]) if 6 <= int(t[11:13]) <= 21]
-    locs.append({"hourly": {"time": [h["time"][i] for i in idx], **{k: [r1(h[k][i]) for i in idx] for k in KEYS}}})
+    times = [datetime.fromisoformat(t).replace(tzinfo=timezone.utc).astimezone(UK) for t in h["time"]]
+    idx = [i for i, t in enumerate(times) if 6 <= t.hour <= 21 and first <= t.date() <= last]
+    locs.append({"hourly": {"time": [times[i].strftime("%Y-%m-%dT%H:%M") for i in idx], **{k: [r1(h[k][i]) for i in idx] for k in KEYS}}})
 n = {len(l["hourly"]["time"]) for l in locs}
 if n != {112}:
     print(f"warning: expected 112 hours per location, got {sorted(n)}", file=sys.stderr)
