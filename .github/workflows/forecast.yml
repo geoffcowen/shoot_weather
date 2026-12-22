@@ -1,12 +1,13 @@
 name: Refresh forecast
 
 on:
-  schedule:
-    # Refreshes are due at 07:00 and 18:00 UK time. GitHub often starts scheduled runs late (an hour or more),
-    # so every run asks the script whether a refresh is due: it fetches only if forecast.json is older than
-    # the latest 07:00/18:00 UK time that has passed. The extra runs are retries (late starts, Open-Meteo limits).
-    - cron: "5 6,7,17,18 * * *"
-    - cron: "35 9,12,15,20,22 * * *"
+  # Refreshes (07:00, 12:00 and 18:00 UK) are started by a Cloudflare Worker cron through workflow_dispatch,
+  # which also checks each run, retries once and sends an alert: see cloudflare/shoot-weather-cron.js.
+  # GitHub's own timer is switched off because it started late or not at all. To switch it back on,
+  # remove the # from the four lines below (scheduled runs use the --due 7,18 check in "Choose mode").
+  # schedule:
+  #   - cron: "5 6,7,17,18 * * *"
+  #   - cron: "35 9,12,15,20,22 * * *"
   workflow_dispatch:
   push:
     branches: [main]
