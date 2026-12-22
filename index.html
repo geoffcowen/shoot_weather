@@ -391,18 +391,69 @@ function render(keepScroll) {
 const getJson = (name, optional) => fetch(name + "?v=" + Date.now(), { cache: "no-store" })
   .then(r => { if (!r.ok) throw new Error(name + " not found (" + r.status + ")"); return r.json(); })
   .catch(e => { if (optional) return null; throw e; });
+// ---------- Missed updates ----------
+// The forecast is due at these UK hours. Once GRACE_MIN minutes have passed without it, the page says so.
+const UPDATE_HOURS = [7, 12, 18], GRACE_MIN = 30;
+const ukIso = t => new Date(t).toLocaleDateString("en-CA", { timeZone: "Europe/London" });   // YYYY-MM-DD in the UK
+const ukHour = t => +new Date(t).toLocaleString("en-GB", { timeZone: "Europe/London", hour: "2-digit", hourCycle: "h23" });
+const addDays = (iso, n) => new Date(Date.parse(iso + "T12:00Z") + n * 864e5).toISOString().slice(0, 10);
+// the moment it is this hour in the UK on this date, in GMT or BST
+function ukTime(iso, hour) { const t = Date.parse(iso + "T00:00Z") + hour * 36e5; return t - (ukHour(t) - hour) * 36e5; }
+const slotName = h => h === 12 ? "midday" : h < 12 ? h + "am" : (h - 12) + "pm";
+function missedUpdates(updated, now) {
+  const missed = [], today = ukIso(now);
+  for (let iso = ukIso(updated); iso <= today; iso = addDays(iso, 1))
+    for (const h of UPDATE_HOURS) { const t = ukTime(iso, h); if (t > updated && t + GRACE_MIN * 60e3 <= now) missed.push({ iso, h }); }
+  return missed;
+}
+// Returns [what was missed, what is being shown], or null if the forecast is up to date
+function missedText(updated, now) {
+  const missed = missedUpdates(updated, now);
+  if (!missed.length) return null;
+  const today = ukIso(now), yesterday = addDays(today, -1), plural = missed.length > 1 ? "updates" : "update";
+  const names = iso => missed.filter(m => m.iso === iso).map(m => slotName(m.h)).join(" and ");
+  const recent = missed.length <= 2 && missed[0].iso >= yesterday;
+  const which = !recent ? (missed.length > 1 ? `The last ${missed.length}` : `The ${slotName(missed[0].h)}`)
+    : missed[0].iso === today ? `The ${names(today)}`
+    : `Yesterday's ${names(yesterday)}` + (names(today) ? ` and today's ${names(today)}` : "");
+  const u = new Date(updated), uIso = ukIso(updated);
+  const mins = +u.toLocaleString("en-GB", { timeZone: "Europe/London", minute: "numeric" }), h = ukHour(updated);
+  const time = mins < 5 && UPDATE_HOURS.includes(h) ? slotName(h) : (h % 12 || 12) + ":" + String(mins).padStart(2, "0") + (h < 12 ? "am" : "pm");
+  const day = uIso === today ? "" : uIso === yesterday ? " yesterday" : " on " + u.toLocaleDateString("en-GB", { timeZone: "Europe/London", weekday: "long", day: "numeric", month: "long" });
+  return [`${which} ${plural} didn't arrive.`, `This forecast is from ${time}${day}${missed.length > 2 ? " and may be out of date" : ""}.`];
+}
+function showUpdated() {
+  const upd = new Date(DATA.updated), ageH = (Date.now() - upd) / 36e5;
+  const updTxt = upd.toLocaleString("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+  document.getElementById("upd").textContent = "Weather updated " + updTxt + (ageH >= 1 ? " (" + (m => Math.floor(m / 60) + " h " + (m % 60) + " min")(Math.round(ageH * 60)) + " ago)" : "");
+  const late = missedText(+upd, Date.now());
+  document.getElementById("stale").innerHTML = late ? `<div class="stale" role="status">⚠ <b>${esc(late[0])}</b> ${esc(late[1])}</div>` : "";
+  FOOT_TXT = () => `Forecast from Open-Meteo, updated ${updTxt}. Ratings use each ground's best two consecutive hours within ${rangeText()}; wind at 10m; feels-like includes wind chill.${ROTA.updated ? ` Rota days (greyed out) from the diary, checked ${new Date(ROTA.updated).toLocaleString("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.` : ""}`;
+}
+// A page left open picks up a new forecast by itself, so the warning clears (and never appears just because the page is old)
+async function checkForUpdate() {
+  if (missedUpdates(+new Date(DATA.updated), Date.now() + GRACE_MIN * 60e3).length) {
+    let d;
+    try { d = await getJson("forecast.json"); } catch (e) { return; }   // offline: can't tell whether an update arrived
+    if (new Date(d.updated) > new Date(DATA.updated)) {
+      DATA = d; build(); showUpdated();
+      if (location.hash !== "#setup") render(true);   // don't wipe settings being typed
+      return;
+    }
+  }
+  showUpdated();
+}
+
 Promise.all([getJson("forecast.json"), getJson("rota.json", true), getJson("settings.json", true)]).then(([d, rota, shared]) => {
   if (rota && Array.isArray(rota.dates)) ROTA = rota;
   if (shared) BASE_LIMITS = { ...DEFAULT_LIMITS, ...cleanLimits(shared) };
   applyLimits(loadSavedLimits());
   DATA = d; build();
   document.getElementById("status").remove();
-  const upd = new Date(d.updated), ageH = (Date.now() - upd) / 36e5;
-  const updTxt = upd.toLocaleString("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
-  document.getElementById("upd").textContent = "Weather updated " + updTxt + (ageH >= 1 ? " (" + (m => Math.floor(m / 60) + " h " + (m % 60) + " min")(Math.round(ageH * 60)) + " ago)" : "");
-  if (ageH > 20) document.getElementById("stale").innerHTML = `<div class="stale">⚠ This forecast was last updated ${esc(updTxt)} and may be out of date.</div>`;
-  FOOT_TXT = () => `Forecast from Open-Meteo, updated ${updTxt}. Ratings use each ground's best two consecutive hours within ${rangeText()}; wind at 10m; feels-like includes wind chill.${ROTA.updated ? ` Rota days (greyed out) from the diary, checked ${new Date(ROTA.updated).toLocaleString("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.` : ""}`;
+  showUpdated();
   render();
+  setInterval(checkForUpdate, 5 * 60e3);
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) checkForUpdate(); });
   window.addEventListener("hashchange", () => render());
 }).catch(e => { document.getElementById("status").innerHTML = '<span class="err">Could not load forecast: ' + esc(e.message) + '</span>'; });
 </script></body></html>
