@@ -27,7 +27,7 @@ def run_at(now):
         start = now.astimezone(fixed).replace(hour=0, minute=0, second=0, microsecond=0)
         hours = [start + dt.timedelta(hours=i) for i in range(24 * int(q["forecast_days"][0]))]
         loc = {"hourly": {"time": [t.strftime("%Y-%m-%dT%H:%M") for t in hours], **{k: [code(t) for t in hours] for k in KEYS}}}
-        return io.BytesIO(json.dumps([loc] * 6).encode())
+        return io.BytesIO(json.dumps([loc] * 7).encode())
 
     old = os.getcwd()
     with tempfile.TemporaryDirectory() as d:

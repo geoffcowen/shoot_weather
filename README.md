@@ -1,6 +1,6 @@
 # Shoot Weather
 
-Shooting-day forecast for six grounds, rated green/amber/red, with rota days greyed out.
+Shooting-day forecast for six grounds, rated green/amber/red, with rota days greyed out. Llandudno (home) is shown alongside for reference; it is not ranked against the grounds.
 
 - `index.html` – the page (served by GitHub Pages).
 - `forecast.json` – refreshed by the GitHub Action at 07:00, 12:00 and 18:00 UK time. A Cloudflare Worker cron starts each run, checks it worked, retries once and sends a phone alert (ntfy) if it still failed: `cloudflare/shoot-weather-cron.js`. GitHub's own timer is kept in `forecast.yml`, commented out.
