@@ -148,6 +148,8 @@ const LOCATIONS = [
   { name: "Worsley",      place: "Worsley", openText: "Wednesdays, Fridays and Saturdays",
     openOn: iso => [3, 5, 6].includes(parseDate(iso).getDay()) },
   { name: "Eaton Hall",   place: "Doveridge", openText: "Tuesdays to Sundays", openOn: iso => parseDate(iso).getDay() !== 1 },
+  // Home, not a ground: shown every day for reference, never ranked and never affects a day's rating
+  { name: "Llandudno",    place: "Home", home: true, openOn: () => true },
 ];
 let START_HOUR = 10, END_HOUR = 15;   // time-of-day range (inclusive hours); set from the saved settings
 const SKIP_DAYS = [1], SHOOT_DAYS_AHEAD = 7;
@@ -266,7 +268,7 @@ function build() {
     .slice(0, SHOOT_DAYS_AHEAD);
   DAYS = dates.map(iso => {
     const locations = LOCATIONS.map((loc, i) => ({ loc, li: i, closed: !DATA.locations[i] || (loc.openOn ? !loc.openOn(iso) : parseDate(iso).getDay() === 0), ...(DATA.locations[i] ? analyseDay(DATA.locations[i].hourly, iso) : {}) }));
-    const ranked = locations.filter(l => !l.closed).sort((a, b) => a.score - b.score);
+    const ranked = locations.filter(l => !l.closed && !l.loc.home).sort((a, b) => a.score - b.score);
     return { iso, ...dayLabel(iso), locations, ranked, rota: (ROTA.dates || []).includes(iso), status: ranked.length ? ranked[0].status : "green", worst: ranked.length ? ranked[ranked.length - 1].status : "green" };
   }).filter(d => d.ranked.length);
 }
@@ -337,9 +339,9 @@ function viewWeek() {
     <section class="day ${d.status}${d.rota ? " rota" : ""}">
       <div class="dayhead"><h2>${d.dow}<span>${d.date}</span></h2>
         ${d.rota ? `<span class="pill">Rota</span>` : `<span class="pill">${STATUS_TEXT[d.status]} at best${d.worst !== d.status ? " · worst: " + STATUS_TEXT[d.worst] : ""}</span>`}</div>
-      <div class="locs">${d.ranked.map((l, i) => `
+      <div class="locs">${d.ranked.concat(d.locations.filter(l => l.loc.home && !l.closed)).map((l, i) => `
         <a class="loc ${l.status} ${i === 0 && l.status !== "red" ? "best" : ""}" href="#hourly-${l.li}-${d.iso}">
-          <div class="n"><span class="nm"><i class="dot ${l.status}"></i>${esc(l.loc.name)} <span class="rk">${esc(l.loc.place)}</span></span>
+          <div class="n"><span class="nm"><i class="dot ${l.status}"></i>${l.loc.home ? "🏠 " : ""}${esc(l.loc.name)} <span class="rk">${esc(l.loc.place)}</span></span>
             <span class="st"><b>${Math.round(l.tmin)}°</b> feels <b>${tf(l.fmin)}°</b> · <b>${Math.round(l.windMax)}/${Math.round(l.gustMax)}</b> mph · <span class="ri" title="${l.rainTotal.toFixed(1)} mm in total">${rainIcon(l)}</span></span></div>
           <div class="tags">${l.tags.length ? l.tags.map(([t, s]) => `<span class="tag ${s}">${esc(t)}</span>`).join("") : '<span class="tag green">No concerns</span>'}<span style="margin-left:auto;font-size:.8em;opacity:.7;white-space:nowrap">${l.bestLabel}</span></div>
         </a>`).join("")}</div>
