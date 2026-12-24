@@ -14,14 +14,16 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 # Ask for GMT and work out UK time here. Asked for UK time, Open-Meteo uses today's clock for the whole week, so in the
-# week before the clocks change the days after the change come back an hour out. Eight GMT days always cover seven UK days.
+# week before the clocks change the days after the change come back an hour out. Yesterday plus eight GMT days
+# always cover seven whole UK days (in summer, UK midnight falls in the GMT day before).
 UK = ZoneInfo("Europe/London")
 DAYS = 7
 URL = ("https://api.open-meteo.com/v1/forecast?latitude=53.205,53.067,53.295,52.855,53.500,52.905,53.324"
        "&longitude=-3.015,-2.520,-2.725,-2.580,-2.385,-1.805,-3.827"
        "&hourly=temperature_2m,apparent_temperature,precipitation,precipitation_probability,wind_speed_10m,wind_gusts_10m"
-       "&wind_speed_unit=mph&timezone=GMT&forecast_days=8")
+       "&wind_speed_unit=mph&timezone=GMT&past_days=1&forecast_days=8")
 LOCATION_COUNT = 7  # same order as LOCATIONS in index.html
+WHOLE_DAY = {6}     # Llandudno: keep all 24 hours; the grounds only need 06:00 to 21:00
 KEYS = ["temperature_2m", "apparent_temperature", "precipitation", "precipitation_probability", "wind_speed_10m", "wind_gusts_10m"]
 OUT = "forecast.json"
 
@@ -82,15 +84,16 @@ r1 = lambda v: None if v is None else round(v, 1)
 first = now.astimezone(UK).date()
 last = first + timedelta(days=DAYS - 1)
 locs = []
-for loc in data:
+for n_loc, loc in enumerate(data):
     h = loc["hourly"]
     times = [datetime.fromisoformat(t).replace(tzinfo=timezone.utc).astimezone(UK) for t in h["time"]]
-    idx = [i for i, t in enumerate(times) if 6 <= t.hour <= 21 and first <= t.date() <= last]
+    idx = [i for i, t in enumerate(times) if (n_loc in WHOLE_DAY or 6 <= t.hour <= 21) and first <= t.date() <= last]
     locs.append({"hourly": {"time": [times[i].strftime("%Y-%m-%dT%H:%M") for i in idx], **{k: [r1(h[k][i]) for i in idx] for k in KEYS}}})
-n = {len(l["hourly"]["time"]) for l in locs}
-if n != {112}:
-    print(f"warning: expected 112 hours per location, got {sorted(n)}", file=sys.stderr)
+n = [len(l["hourly"]["time"]) for l in locs]
+want = [DAYS * 24 if i in WHOLE_DAY else DAYS * 16 for i in range(LOCATION_COUNT)]
+if any(abs(got - w) > (i in WHOLE_DAY) for i, (got, w) in enumerate(zip(n, want))):   # a clock change moves a whole day by an hour
+    print(f"warning: expected {want} hours per location, got {n}", file=sys.stderr)
 out = {"updated": now.strftime("%Y-%m-%dT%H:%M:%SZ"), "locations": locs}
 with open(OUT, "w") as f:
     json.dump(out, f, separators=(",", ":"))
-print("Wrote", OUT, "hours per location:", sorted(n))
+print("Wrote", OUT, "hours per location:", n)

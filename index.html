@@ -31,6 +31,8 @@ main{max-width:1100px;margin:0 auto;padding:6px 16px 30px}
 .legend{display:flex;gap:14px;flex-wrap:wrap;color:var(--mute);font-size:.85rem;margin:6px 0 14px}
 .dot{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:5px;vertical-align:-1px;flex:none}
 .green{--c:var(--green);--b:var(--gbg)}.amber{--c:var(--amber);--b:var(--abg)}.red{--c:var(--red);--b:var(--rbg)}
+/* a day with no shooting (only Llandudno shown): no overall rating, so no colour */
+.day.none{--c:#9a9f9b;--b:rgba(128,128,128,.14)}
 .dot.green{background:var(--green)}.dot.amber{background:var(--amber)}.dot.red{background:var(--red)}
 .day{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:14px;padding:14px 16px;margin-bottom:14px}
 .dayhead{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px;margin-bottom:10px}
@@ -148,7 +150,8 @@ const LOCATIONS = [
   { name: "Worsley",      place: "Worsley", openText: "Wednesdays, Fridays and Saturdays",
     openOn: iso => [3, 5, 6].includes(parseDate(iso).getDay()) },
   { name: "Eaton Hall",   place: "Doveridge", openText: "Tuesdays to Sundays", openOn: iso => parseDate(iso).getDay() !== 1 },
-  // Home, not a ground: shown every day for reference, never ranked and never affects a day's rating
+  // Home, not a ground: shown every day, Mondays included, for reference, never ranked and never affects a day's rating.
+  // Rated on the whole day (midnight to midnight, UK time), whatever shooting hours are set
   { name: "Llandudno",    place: "Home", home: true, openOn: () => true },
 ];
 let START_HOUR = 10, END_HOUR = 15;   // time-of-day range (inclusive hours); set from the saved settings
@@ -204,7 +207,7 @@ const coldLvl = v => v < LIMITS.tempRed ? "red" : v < LIMITS.tempAmber ? "amber"
 // Hourly rain intensity (Met Office bands): under 0.1 mm = none, under 0.5 light, 0.5-4 moderate, 4+ heavy
 const rainWord = mm => mm < 0.1 ? "" : mm < 0.5 ? "light" : mm < 4 ? "moderate" : "heavy";
 // Week-ahead rain symbol: sun = dry, cloud = dry but likely showery, drops by total over the time range
-const rainIcon = r => r.rainTotal < 0.1 ? (r.probMax >= LIMITS.probAmber ? "🌦️" : "☀️") : r.rainTotal < LIMITS.rainAmberMm ? "💧" : r.rainTotal < LIMITS.rainRedMm ? "💧💧" : "💧💧💧";
+const rainIcon = r => r.rainRated < 0.1 ? (r.probMax >= LIMITS.probAmber ? "🌦️" : "☀️") : r.rainRated < LIMITS.rainAmberMm ? "💧" : r.rainRated < LIMITS.rainRedMm ? "💧💧" : "💧💧💧";
 // Hourly page symbol: by that hour's rain (light / moderate / heavy), cloud if dry but chancy
 const hourIcon = h => h.rain < 0.1 ? (h.prob >= LIMITS.probAmber ? "🌦️" : "☀️") : h.rain < 0.5 ? "💧" : h.rain < 4 ? "💧💧" : "💧💧💧";
 const rainHelp = () => { const L = LIMITS; return `<div class="rainhelp"><b>How rain is rated</b> (best two consecutive hours within ${rangeText()})<ul>
@@ -215,22 +218,25 @@ const rainHelp = () => { const L = LIMITS; return `<div class="rainhelp"><b>How 
 <li><b>Week-ahead symbols:</b> ☀️ dry · 🌦️ dry but ${L.probAmber}%+ chance · 💧 under ${L.rainAmberMm} mm · 💧💧 ${L.rainAmberMm}–${L.rainRedMm} mm · 💧💧💧 ${L.rainRedMm} mm or more (total over the best two hours).</li>
 <li><b>Hour-by-hour symbols:</b> ☀️ dry · 🌦️ dry but ${L.probAmber}%+ chance · 💧 light (under 0.5 mm) · 💧💧 moderate (0.5–4 mm) · 💧💧💧 heavy (over 4 mm) for that hour.</li>
 <li>The chance shown is the higher of the two hours; hours are not added together.</li>
-<li>Each ground is rated on its <b>best two consecutive hours</b> of the day (marked ★ on the hourly page), since a session is usually about two hours. If there are two hours that are all green, the earliest such pair is used, so there's no waiting for it to get warmer or calmer still.</li></ul>
+<li>Each ground is rated on its <b>best two consecutive hours</b> of the day (marked ★ on the hourly page), since a session is usually about two hours. If there are two hours that are all green, the earliest such pair is used, so there's no waiting for it to get warmer or calmer still.</li>
+<li><b>Llandudno</b> is rated on the whole 24 hours, midnight to midnight: the coldest, windiest and wettest it gets at any time. Its rain rating and symbol use the wettest two hours in a row; the mm shown is the day's total.</li></ul>
 <small>Change these on the Setup page.</small></div>`; };
-function analyseHours(hours) {
+// rainPeak: rain total to rate, if not the total of these hours
+function analyseHours(hours, rainPeak) {
   const col = k => hours.map(h => h[k]).filter(v => v != null), sum = a => a.reduce((x, y) => x + y, 0);
   const temp = col("temp"), feels = col("feels"), wind = col("wind"), gust = col("gust"), rain = col("rain"), prob = col("prob");
   const r = { hoursCount: hours.length, tmin: Math.min(...temp), tmax: Math.max(...temp), fmin: Math.min(...feels), fmax: Math.max(...feels),
     windMax: Math.max(...wind), windAvg: sum(wind) / wind.length, gustMax: Math.max(...gust),
     rainTotal: sum(rain), rainMax: rain.length ? Math.max(...rain) : 0, wetHours: rain.filter(v => v >= LIMITS.wetMm).length, probMax: prob.length ? Math.max(...prob) : 0 };
+  r.rainRated = rainPeak ?? r.rainTotal;
   const L = LIMITS, red = [], amber = [];
   const fl = tf(r.fmin) + "°C feels like";
   if (r.fmin < L.tempRed) red.push(`Cold: ${fl}`); else if (r.fmin < L.tempAmber) amber.push(`Chilly: ${fl}`);
   if (r.windMax > L.windRed) red.push(`Windy: ${Math.round(r.windMax)} mph`); else if (r.windMax > L.windAmber) amber.push(`Breezy: ${Math.round(r.windMax)} mph`);
   if (r.gustMax > L.gustRed) red.push(`Gusts ${Math.round(r.gustMax)} mph`); else if (r.gustMax >= L.gustAmber) amber.push(`Gusts ${Math.round(r.gustMax)} mph`);
-  r.rainLvl = r.rainTotal >= L.rainRedMm ? "red" : (r.wetHours >= 1 || r.rainTotal >= L.rainAmberMm || r.probMax >= L.probAmber) ? "amber" : "green";
+  r.rainLvl = r.rainRated >= L.rainRedMm ? "red" : (r.wetHours >= 1 || r.rainRated >= L.rainAmberMm || r.probMax >= L.probAmber) ? "amber" : "green";
   if (r.rainLvl === "red") red.push(`Rain: ${r.wetHours}/${r.hoursCount}h wet, ${r.rainTotal.toFixed(1)}mm`);
-  else if (r.wetHours >= 1 || r.rainTotal >= L.rainAmberMm) amber.push(`Showers: ${r.wetHours}/${r.hoursCount}h wet, ${r.rainTotal.toFixed(1)}mm`);
+  else if (r.wetHours >= 1 || r.rainRated >= L.rainAmberMm) amber.push(`Showers: ${r.wetHours}/${r.hoursCount}h wet, ${r.rainTotal.toFixed(1)}mm`);
   else if (r.probMax >= L.probAmber) amber.push(`${r.probMax}% rain chance`);
   r.status = red.length ? "red" : amber.length ? "amber" : "green";
   r.reasons = red.concat(amber);
@@ -239,16 +245,27 @@ function analyseHours(hours) {
   if (r.fmin < L.tempRed) tg.push(["Cold", "red"]); else if (r.fmin < L.tempAmber) tg.push(["Chilly", "amber"]);
   if (r.windMax > L.windRed) tg.push(["Windy", "red"]); else if (r.windMax > L.windAmber) tg.push(["Breezy", "amber"]);
   if (r.gustMax > L.gustRed) tg.push(["Gusts", "red"]); else if (r.gustMax >= L.gustAmber) tg.push(["Gusts", "amber"]);
-  if (r.rainLvl === "red") tg.push(["Rain", "red"]); else if (r.wetHours >= 1 || r.rainTotal >= L.rainAmberMm) tg.push(["Showers", "amber"]); else if (r.probMax >= L.probAmber) tg.push([r.probMax + "% rain", "amber"]);
+  if (r.rainLvl === "red") tg.push(["Rain", "red"]); else if (r.wetHours >= 1 || r.rainRated >= L.rainAmberMm) tg.push(["Showers", "amber"]); else if (r.probMax >= L.probAmber) tg.push([r.probMax + "% rain", "amber"]);
   r.tags = tg;
   r.score = red.length * 100 + amber.length * 10 + r.wetHours * 3 + r.rainTotal * 2 + Math.max(0, r.windMax - 8) + Math.max(0, r.gustMax - 20) / 2 + Math.max(0, 7 - r.fmin);
   return r;
 }
+// Whole day: rated on the coldest, windiest and wettest it gets at any time. The rain limits are totals for two hours,
+// so they are compared with the wettest two hours in a row, not the day's total (the total is still shown).
+function analyseWholeDay(hours) {
+  const peak = Math.max(...hours.map((h, i) => h.rain + (hours[i + 1] ? hours[i + 1].rain : 0)));
+  const r = analyseHours(hours, peak);
+  r.hours = hours; r.win = [];
+  // the saved forecast may hold fewer hours; a clock-change day has 23 or 25
+  r.bestLabel = hours.length >= 23 ? "24 hours" : hr(hours[0].hour) + "–" + hr((hours[hours.length - 1].hour + 1) % 24);
+  return r;
+}
 // Each ground is rated on its best two consecutive hours of the day (a typical session)
-function analyseDay(hourly, date) {
-  const hours = [];
-  hourly.time.forEach((t, i) => { const h = +t.slice(11, 13); if (t.slice(0, 10) === date && h >= START_HOUR && h < END_HOUR) hours.push({ hour: h, temp: hourly.temperature_2m[i], feels: hourly.apparent_temperature[i],
+function analyseDay(hourly, date, wholeDay) {
+  const hours = [], from = wholeDay ? 0 : START_HOUR, to = wholeDay ? 24 : END_HOUR;
+  hourly.time.forEach((t, i) => { const h = +t.slice(11, 13); if (t.slice(0, 10) === date && h >= from && h < to) hours.push({ hour: h, temp: hourly.temperature_2m[i], feels: hourly.apparent_temperature[i],
     wind: hourly.wind_speed_10m[i], gust: hourly.wind_gusts_10m[i], rain: hourly.precipitation[i] ?? 0, prob: hourly.precipitation_probability[i] ?? 0 }); });
+  if (wholeDay) return analyseWholeDay(hours);
   const wins = [];
   for (let i = 0; i + 1 < hours.length; i++) if (hours[i + 1].hour === hours[i].hour + 1) wins.push(hours.slice(i, i + 2));
   if (!wins.length) wins.push(hours);
@@ -262,15 +279,21 @@ function analyseDay(hourly, date) {
 let DAYS = [], DATA = null;
 function build() {
   const now = ukNow(), h0 = DATA.locations[0].hourly;
-  const dates = [...new Set(h0.time.map(t => t.slice(0, 10)))]
-    .filter(d => d >= now.iso && !SKIP_DAYS.includes(parseDate(d).getDay()) && !(d === now.iso && now.hour >= END_HOUR))
-    .filter(d => h0.time.filter(t => t.startsWith(d) && +t.slice(11, 13) >= START_HOUR && +t.slice(11, 13) < END_HOUR).length >= END_HOUR - START_HOUR)
-    .slice(0, SHOOT_DAYS_AHEAD);
+  // Days the grounds can be rated: not a skipped weekday, shooting hours not over yet, and every shooting hour in the forecast
+  const over = d => d === now.iso && now.hour >= END_HOUR;
+  const canShoot = d => !SKIP_DAYS.includes(parseDate(d).getDay()) && !over(d)
+    && h0.time.filter(t => t.startsWith(d) && +t.slice(11, 13) >= START_HOUR && +t.slice(11, 13) < END_HOUR).length >= END_HOUR - START_HOUR;
+  const dates = [...new Set(h0.time.map(t => t.slice(0, 10)))].filter(d => d >= now.iso).slice(0, SHOOT_DAYS_AHEAD);
   DAYS = dates.map(iso => {
-    const locations = LOCATIONS.map((loc, i) => ({ loc, li: i, closed: !DATA.locations[i] || (loc.openOn ? !loc.openOn(iso) : parseDate(iso).getDay() === 0), ...(DATA.locations[i] ? analyseDay(DATA.locations[i].hourly, iso) : {}) }));
+    const shoot = canShoot(iso);
+    // on other days only home is shown
+    const locations = LOCATIONS.map((loc, i) => { const closed = !DATA.locations[i] || !(loc.home || shoot) || (loc.openOn ? !loc.openOn(iso) : parseDate(iso).getDay() === 0);
+      return { loc, li: i, closed, ...(closed ? {} : analyseDay(DATA.locations[i].hourly, iso, loc.home)) }; });
+    // home is left out here, so it never affects the day's overall rating
     const ranked = locations.filter(l => !l.closed && !l.loc.home).sort((a, b) => a.score - b.score);
-    return { iso, ...dayLabel(iso), locations, ranked, rota: (ROTA.dates || []).includes(iso), status: ranked.length ? ranked[0].status : "green", worst: ranked.length ? ranked[ranked.length - 1].status : "green" };
-  }).filter(d => d.ranked.length);
+    return { iso, ...dayLabel(iso), locations, ranked, rota: (ROTA.dates || []).includes(iso), status: ranked.length ? ranked[0].status : "none", worst: ranked.length ? ranked[ranked.length - 1].status : "none",
+      note: over(iso) ? "Shooting hours over" : "No shooting" };
+  }).filter(d => d.locations.some(l => !l.closed));
 }
 
 // Light/dark switch: follows the phone's setting until the user picks one; the choice is remembered on that device
@@ -334,13 +357,13 @@ function wireSetup() {
 }
 
 function viewWeek() {
-  setHead("🎯 Shoot weather – week ahead", `Tue–Sun · best 2 hours within ${rangeText()} · best first · tap a ground for hourly`, "#detail", "Detailed forecast →");
+  setHead("🎯 Shoot weather – week ahead", `Tue–Sun · best 2 hours within ${rangeText()} · best first · Llandudno every day, 24 hours · tap a place for hourly`, "#detail", "Detailed forecast →");
   return legend() +DAYS.map(d => `
     <section class="day ${d.status}${d.rota ? " rota" : ""}">
       <div class="dayhead"><h2>${d.dow}<span>${d.date}</span></h2>
-        ${d.rota ? `<span class="pill">Rota</span>` : `<span class="pill">${STATUS_TEXT[d.status]} at best${d.worst !== d.status ? " · worst: " + STATUS_TEXT[d.worst] : ""}</span>`}</div>
+        ${d.rota ? `<span class="pill">Rota</span>` : !d.ranked.length ? `<span class="pill">${d.note}</span>` : `<span class="pill">${STATUS_TEXT[d.status]} at best${d.worst !== d.status ? " · worst: " + STATUS_TEXT[d.worst] : ""}</span>`}</div>
       <div class="locs">${d.ranked.concat(d.locations.filter(l => l.loc.home && !l.closed)).map((l, i) => `
-        <a class="loc ${l.status} ${i === 0 && l.status !== "red" ? "best" : ""}" href="#hourly-${l.li}-${d.iso}">
+        <a class="loc ${l.status} ${i === 0 && !l.loc.home && l.status !== "red" ? "best" : ""}" href="#hourly-${l.li}-${d.iso}">
           <div class="n"><span class="nm"><i class="dot ${l.status}"></i>${l.loc.home ? "🏠 " : ""}${esc(l.loc.name)} <span class="rk">${esc(l.loc.place)}</span></span>
             <span class="st"><b>${Math.round(l.tmin)}°</b> feels <b>${tf(l.fmin)}°</b> · <b>${Math.round(l.windMax)}/${Math.round(l.gustMax)}</b> mph · <span class="ri" title="${l.rainTotal.toFixed(1)} mm in total">${rainIcon(l)}</span></span></div>
           <div class="tags">${l.tags.length ? l.tags.map(([t, s]) => `<span class="tag ${s}">${esc(t)}</span>`).join("") : '<span class="tag green">No concerns</span>'}<span style="margin-left:auto;font-size:.8em;opacity:.7;white-space:nowrap">${l.bestLabel}</span></div>
@@ -349,7 +372,7 @@ function viewWeek() {
 }
 
 function viewDetail() {
-  setHead("Detailed forecast by ground", `Each ground's best two hours (within ${rangeText()}) on each shoot day`, "#week", "← Week ahead");
+  setHead("Detailed forecast by ground", `Each ground's best two hours (within ${rangeText()}) on each shoot day · Llandudno: every day, whole 24 hours`, "#week", "← Week ahead");
   const L = LIMITS;
   return legend() +LOCATIONS.map((loc, li) => `
     <h2 class="loc-title">${esc(loc.name)} <span class="rk">· ${esc(loc.place)}${loc.openText ? " · open " + esc(loc.openText) : ""}</span></h2>
@@ -368,7 +391,7 @@ function viewHourly(li, iso) {
   const openDays = DAYS.filter(d => !d.locations[li].closed);
   if (!openDays.length) return `<p>${esc(LOCATIONS[li].name)} has no open days in the coming week (open ${esc(LOCATIONS[li].openText || "")}).</p>`;
   const day = openDays.find(d => d.iso === iso) || openDays[0], r = day.locations[li], loc = LOCATIONS[li], L = LIMITS;
-  setHead(`${loc.name} – ${day.dow} ${day.date}`, `${loc.place} · ${day.rota ? "Rota day – can't shoot · " : ""}overall (best 2 h ${r.bestLabel} ★): ${STATUS_TEXT[r.status]}${r.reasons.length ? " · " + r.reasons.join(" · ") : ""}`, "#week", "← Week ahead");
+  setHead(`${loc.name} – ${day.dow} ${day.date}`, `${loc.place} · ${day.rota ? "Rota day – can't shoot · " : ""}overall (${loc.home ? r.bestLabel : `best 2 h ${r.bestLabel} ★`}): ${STATUS_TEXT[r.status]}${r.reasons.length ? " · " + r.reasons.join(" · ") : ""}`, "#week", "← Week ahead");
   const locTabs = LOCATIONS.map((x, i) => day.locations[i].closed ? "" : `<a class="tab ${i === li ? "on" : ""}" href="#hourly-${i}-${day.iso}"><i class="dot ${day.locations[i].status}"></i>${esc(x.name)}</a>`).join("");
   const dayTabs = openDays.map(d => `<a class="tab ${d.iso === day.iso ? "on" : ""}${d.rota ? " rotatab" : ""}" href="#hourly-${li}-${d.iso}"><i class="dot ${d.locations[li].status}"></i>${d.dow.slice(0, 3)} ${d.date}</a>`).join("");
   return `<div class="tabs">${locTabs}</div><div class="tabs">${dayTabs}</div>
@@ -430,7 +453,7 @@ function showUpdated() {
   document.getElementById("upd").textContent = "Weather updated " + updTxt + (ageH >= 1 ? " (" + (m => Math.floor(m / 60) + " h " + (m % 60) + " min")(Math.round(ageH * 60)) + " ago)" : "");
   const late = missedText(+upd, Date.now());
   document.getElementById("stale").innerHTML = late ? `<div class="stale" role="status">⚠ <b>${esc(late[0])}</b> ${esc(late[1])}</div>` : "";
-  FOOT_TXT = () => `Forecast from Open-Meteo, updated ${updTxt}. Ratings use each ground's best two consecutive hours within ${rangeText()}; wind at 10m; feels-like includes wind chill.${ROTA.updated ? ` Rota days (greyed out) from the diary, checked ${new Date(ROTA.updated).toLocaleString("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.` : ""}`;
+  FOOT_TXT = () => `Forecast from Open-Meteo, updated ${updTxt}. Ratings use each ground's best two consecutive hours within ${rangeText()}; Llandudno uses the whole 24 hours; wind at 10m; feels-like includes wind chill.${ROTA.updated ? ` Rota days (greyed out) from the diary, checked ${new Date(ROTA.updated).toLocaleString("en-GB", { timeZone: "Europe/London", weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}.` : ""}`;
 }
 // A page left open picks up a new forecast by itself, so the warning clears (and never appears just because the page is old)
 async function checkForUpdate() {

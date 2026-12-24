@@ -25,7 +25,8 @@ def run_at(now):
         zone = ZoneInfo(q["timezone"][0])
         fixed = dt.timezone(now.astimezone(zone).utcoffset())
         start = now.astimezone(fixed).replace(hour=0, minute=0, second=0, microsecond=0)
-        hours = [start + dt.timedelta(hours=i) for i in range(24 * int(q["forecast_days"][0]))]
+        past = int(q.get("past_days", ["0"])[0])
+        hours = [start + dt.timedelta(hours=i) for i in range(-24 * past, 24 * int(q["forecast_days"][0]))]
         loc = {"hourly": {"time": [t.strftime("%Y-%m-%dT%H:%M") for t in hours], **{k: [code(t) for t in hours] for k in KEYS}}}
         return io.BytesIO(json.dumps([loc] * 7).encode())
 
@@ -48,11 +49,18 @@ class ClockChange(unittest.TestCase):
             for hour, minute in [(0, 30), (7, 0), (12, 0), (18, 0), (23, 30)]:
                 now = dt.datetime.combine(first_day + dt.timedelta(days=d), dt.time(hour, minute), UK).astimezone(UTC)
                 with self.subTest(update=now.astimezone(UK).isoformat()):
-                    got = run_at(now)["locations"][0]["hourly"]
+                    locations = run_at(now)["locations"]
+                    got = locations[0]["hourly"]
                     today = now.astimezone(UK).date()
                     want = [dt.datetime.combine(today + dt.timedelta(days=i), dt.time(h), UK) for i in range(7) for h in range(6, 22)]
                     self.assertEqual(got["time"], [t.strftime("%Y-%m-%dT%H:%M") for t in want])
                     self.assertEqual(got["temperature_2m"], [code(t.astimezone(UTC)) for t in want])
+                    # Llandudno: every hour from midnight today to midnight a week on (23 or 25 hours on a change day)
+                    got = locations[6]["hourly"]
+                    start, end = (dt.datetime.combine(today + dt.timedelta(days=n), dt.time(0), UK).astimezone(UTC) for n in (0, 7))
+                    want = [start + dt.timedelta(hours=i) for i in range((end - start) // dt.timedelta(hours=1))]
+                    self.assertEqual(got["time"], [t.astimezone(UK).strftime("%Y-%m-%dT%H:%M") for t in want])
+                    self.assertEqual(got["temperature_2m"], [code(t) for t in want])
 
     def test_spring_forward(self):  # Sunday 28 March 2027
         self.check(dt.date(2027, 3, 20), 11)
