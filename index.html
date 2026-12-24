@@ -139,6 +139,7 @@ a.loc .st{margin-right:2px}
 // forecast.json is refreshed by a GitHub Action; rota.json is updated once a day from the owner's diary.
 let ROTA = { dates: [] };
 // ---------- CONFIG ----------
+// A ground with no openOn is open Tuesdays to Saturdays
 const LOCATIONS = [
   { name: "NWSS",         place: "Garden City, Deeside" },
   { name: "Mickley Hall", place: "Nantwich" },
@@ -149,13 +150,13 @@ const LOCATIONS = [
   { name: "Hodnet",       place: "Hodnet" },
   { name: "Worsley",      place: "Worsley", openText: "Wednesdays, Fridays and Saturdays",
     openOn: iso => [3, 5, 6].includes(parseDate(iso).getDay()) },
-  { name: "Eaton Hall",   place: "Doveridge", openText: "Tuesdays to Sundays", openOn: iso => parseDate(iso).getDay() !== 1 },
-  // Home, not a ground: shown every day, Mondays included, for reference, never ranked and never affects a day's rating.
+  { name: "Eaton Hall",   place: "Doveridge", openText: "every day", openOn: () => true },
+  // Home, not a ground: shown every day for reference, never ranked and never affects a day's rating.
   // Rated on the whole day (midnight to midnight, UK time), whatever shooting hours are set
   { name: "Llandudno",    place: "Home", home: true, openOn: () => true },
 ];
 let START_HOUR = 10, END_HOUR = 15;   // time-of-day range (inclusive hours); set from the saved settings
-const SKIP_DAYS = [1], SHOOT_DAYS_AHEAD = 7;
+const CLOSED_DAYS = [0, 1], SHOOT_DAYS_AHEAD = 7;
 // Built-in defaults. settings.json (shared, for everyone) overrides these, and the Setup view can override that on one device
 const DEFAULT_LIMITS = {
   startHour: 10, endHour: 15,      // time of day (24h clock): ratings use every hour from startHour to endHour inclusive
@@ -279,15 +280,15 @@ function analyseDay(hourly, date, wholeDay) {
 let DAYS = [], DATA = null;
 function build() {
   const now = ukNow(), h0 = DATA.locations[0].hourly;
-  // Days the grounds can be rated: not a skipped weekday, shooting hours not over yet, and every shooting hour in the forecast
+  // Days the grounds can be rated: shooting hours not over yet, and every shooting hour in the forecast
   const over = d => d === now.iso && now.hour >= END_HOUR;
-  const canShoot = d => !SKIP_DAYS.includes(parseDate(d).getDay()) && !over(d)
+  const canShoot = d => !over(d)
     && h0.time.filter(t => t.startsWith(d) && +t.slice(11, 13) >= START_HOUR && +t.slice(11, 13) < END_HOUR).length >= END_HOUR - START_HOUR;
   const dates = [...new Set(h0.time.map(t => t.slice(0, 10)))].filter(d => d >= now.iso).slice(0, SHOOT_DAYS_AHEAD);
   DAYS = dates.map(iso => {
     const shoot = canShoot(iso);
     // on other days only home is shown
-    const locations = LOCATIONS.map((loc, i) => { const closed = !DATA.locations[i] || !(loc.home || shoot) || (loc.openOn ? !loc.openOn(iso) : parseDate(iso).getDay() === 0);
+    const locations = LOCATIONS.map((loc, i) => { const closed = !DATA.locations[i] || !(loc.home || shoot) || (loc.openOn ? !loc.openOn(iso) : CLOSED_DAYS.includes(parseDate(iso).getDay()));
       return { loc, li: i, closed, ...(closed ? {} : analyseDay(DATA.locations[i].hourly, iso, loc.home)) }; });
     // home is left out here, so it never affects the day's overall rating
     const ranked = locations.filter(l => !l.closed && !l.loc.home).sort((a, b) => a.score - b.score);
@@ -357,7 +358,7 @@ function wireSetup() {
 }
 
 function viewWeek() {
-  setHead("🎯 Shoot weather – week ahead", `Tue–Sun · best 2 hours within ${rangeText()} · best first · Llandudno every day, 24 hours · tap a place for hourly`, "#detail", "Detailed forecast →");
+  setHead("🎯 Shoot weather – week ahead", `Best 2 hours within ${rangeText()} · best first · Llandudno 24 hours · tap a place for hourly`, "#detail", "Detailed forecast →");
   return legend() +DAYS.map(d => `
     <section class="day ${d.status}${d.rota ? " rota" : ""}">
       <div class="dayhead"><h2>${d.dow}<span>${d.date}</span></h2>
@@ -372,7 +373,7 @@ function viewWeek() {
 }
 
 function viewDetail() {
-  setHead("Detailed forecast by ground", `Each ground's best two hours (within ${rangeText()}) on each shoot day · Llandudno: every day, whole 24 hours`, "#week", "← Week ahead");
+  setHead("Detailed forecast by ground", `Each ground's best two hours (within ${rangeText()}) on each shoot day · Llandudno: whole 24 hours`, "#week", "← Week ahead");
   const L = LIMITS;
   return legend() +LOCATIONS.map((loc, li) => `
     <h2 class="loc-title">${esc(loc.name)} <span class="rk">· ${esc(loc.place)}${loc.openText ? " · open " + esc(loc.openText) : ""}</span></h2>
